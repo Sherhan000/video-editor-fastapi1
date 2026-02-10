@@ -1,52 +1,98 @@
 {% extends 'base.html' %}
 
 {% block styles %}
-<link rel="stylesheet" href="WebApp/FrontEnd/styles/tumblrsearch.css?v1.26">
+<link rel="stylesheet" href="/WebApp/FrontEnd/styles/tumblrsearch.css?v1.26">
+<link rel="stylesheet" href="/WebApp/FrontEnd/styles/VideoEditor.css?v1.2">
+<style>
+    .hint-container { position: relative; display: inline-block; margin-left: 10px; }
+    .hint-trigger {
+        background: #ffcc00; color: #000; width: 30px; height: 30px; border-radius: 50%;
+        border: none; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+    .hint-popup {
+        visibility: hidden; width: 200px; background-color: #001935; color: #fff; text-align: center;
+        border-radius: 6px; padding: 10px; position: absolute; z-index: 100; bottom: 125%; left: 50%;
+        margin-left: -100px; opacity: 0; transition: opacity 0.3s; border: 1px solid #fff; font-size: 13px;
+    }
+    .hint-popup.show { visibility: visible; opacity: 1; }
+
+    .modal-overlay {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: rgba(0,0,0,0.9); display: none; align-items: center; justify-content: center;
+        z-index: 2000; overflow-y: auto; padding: 20px 0;
+    }
+    .modal-content { width: 90%; max-width: 650px; position: relative; margin: auto; }
+    .close-modal { position: absolute; top: 10px; right: 20px; font-size: 35px; cursor: pointer; color: #fff; z-index: 2100; }
+
+    .progress-container { display: none; margin-top: 20px; width: 100%; background: #001935; border-radius: 10px; height: 15px; overflow: hidden; border: 1px solid #fff; }
+    .progress-bar { width: 0%; height: 100%; background: #fff; transition: width 0.4s ease; }
+    
+    .attached-info { text-align: center; margin-top: 15px; padding: 10px; background: rgba(255, 255, 255, 0.1); border: 1px dashed #fff; border-radius: 8px; }
+    #attachedVideoName { display: block; color: #fff; font-weight: bold; margin-top: 5px; }
+</style>
 {% endblock %}
 
 {% block content %}
 <section class="vk-platform">
-    <!-- Анимированный заголовок -->
     <div class="platform-header">
-        <h1 class="platform-title slide-in-left">Tumblr</h1>
-        <p class="platform-description slide-in-right">Поиск и анализ постов в Tumblr</p>
+        <h1 class="platform-title">Tumblr</h1>
+        <p class="platform-description">Поиск и креативное редактирование постов</p>
     </div>
 
-    <!-- Поисковая панель -->
     <div class="search-wrapper">
-        <div class="search-container">
-            <input type="text"
-                   id="searchInput"
-                   class="search-input"
-                   placeholder="Введите хэштег..."
-                   autocomplete="off">
-            <button id="searchButton" class="search-button">
-                <span class="button-text">Найти посты</span>
-                <div class="button-loader"></div>
-            </button>
-        </div>
-    </div>
-
-    <!-- Результаты поиска -->
-    <div class="results-container" id="results"></div>
-
-    <!-- Оверлей загрузки -->
-    <div class="loading-overlay" id="loadingOverlay">
-        <div class="loading-content">
-            <div class="loader"></div>
-            <p class="loading-text">Сканируем Tumblr...</p>
-        </div>
-    </div>
-
-    <!-- Шаблон ошибки -->
-    <template id="errorTemplate">
-        <div class="error-notification">
-            <div class="error-content">
-                <span class="error-message"></span>
-                <button class="retry-button">Попробовать снова</button>
+        <div class="search-container" style="display: flex; align-items: center; justify-content: center;">
+            <input type="text" id="searchInput" class="search-input" placeholder="Введите хэштег..." autocomplete="off">
+            <button id="searchButton" class="search-button">Найти</button>
+            
+            <div class="hint-container">
+                <button class="hint-trigger" id="hintBtn">!</button>
+                <div class="hint-popup" id="hintPopup">💡 Авторизуйтесь, чтобы анализировать популярные тренды Tumblr!</div>
             </div>
         </div>
-    </template>
+    </div>
+
+    <div class="results-container" id="results"></div>
+
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loader"></div>
+        <p style="color:white; margin-top:10px;">Tumblr сканируется...</p>
+    </div>
 </section>
-<script src="WebApp/FrontEnd/scr/TumblrApp.js?v1.25"></script>
+
+<div id="editorModal" class="modal-overlay">
+    <div class="modal-content">
+        <span class="close-modal">&times;</span>
+        <section class="editor-section">
+            <div class="intro-text"><h1>Редактор Tumblr</h1></div>
+            <form id="editorForm" class="editor-form">
+                <input type="hidden" id="videoUrl" name="videoUrl">
+                
+                <div class="form-row"><label>Обрезка (сек):</label><input type="text" name="trim" placeholder="0-30"></div>
+                <div class="form-row"><label>Размер:</label><input type="text" name="resize" placeholder="1080x1080"></div>
+                <div class="form-row"><label>Скорость:</label><input type="number" name="speed" step="0.1" value="1.0"></div>
+                <div class="form-row"><label>Поворот:</label><input type="number" name="rotate" placeholder="90"></div>
+                <div class="form-row"><label>Масштаб (%):</label><input type="number" name="scale" placeholder="100"></div>
+                <div class="form-row"><label>Громкость (%):</label><input type="number" name="volume" placeholder="100"></div>
+                <div class="form-row"><label>Фоновый звук:</label><input type="file" name="bg_audio" accept="audio/*"></div>
+                <div class="form-row"><label>Текст:</label><input type="text" name="text" placeholder="Ваша цитата..."></div>
+                <div class="form-row"><label>Логотип:</label><input type="file" name="overlay" accept="image/*"></div>
+
+                <div class="button-container">
+                    <button type="submit" id="submitBtn" class="edit-button">Обработать пост</button>
+                </div>
+
+                <div class="attached-info">
+                    📝 Пост выбран: <span id="attachedVideoName"></span>
+                </div>
+
+                <div class="progress-container" id="progressContainer"><div class="progress-bar" id="progressBar"></div></div>
+                <p id="statusFeedback" style="text-align: center; margin-top: 10px; color: #fff; font-weight: bold;"></p>
+            </form>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/WebApp/FrontEnd/scr/TumblrApp.js?v1.26"></script>
 {% endblock %}

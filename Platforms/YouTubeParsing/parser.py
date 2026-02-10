@@ -51,21 +51,26 @@ async def search_youtube(tag, clips):
 
             durations = await get_video_details(session, video_ids)
 
-            # Отфильтруем по длительности <= 60 секунд
             results = []
             for item in video_items:
                 vid = item['id']['videoId']
+                # Проверяем длительность и отсутствие в истории
                 if durations.get(vid, 9999) <= 60 and f'https://www.youtube.com/watch?v={vid}' not in clips:
+                    
+                    # Извлекаем дату публикации (формат: 2024-02-10T15:30:00Z)
+                    raw_date = item['snippet'].get('publishedAt', '')
+                    # Делаем дату красивой (берем только первые 10 символов: ГГГГ-ММ-ДД)
+                    clean_date = raw_date[:10] if raw_date else "Неизвестна"
+
                     video_data = {
                         'title': item['snippet']['title'],
                         'url': f'https://www.youtube.com/watch?v={vid}',
-                        'duration': durations[vid]
+                        'duration': durations.get(vid),
+                        'publish_date': clean_date  # ТЕПЕРЬ ДАТА ПЕРЕДАЕТСЯ
                     }
                     results.append(video_data)
 
             return results
         except Exception as e:
-            print(e)
+            print(f"Ошибка парсера: {e}")
             return []
-
-

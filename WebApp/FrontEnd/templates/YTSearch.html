@@ -1,52 +1,141 @@
 {% extends 'base.html' %}
 
 {% block styles %}
-<link rel="stylesheet" href="WebApp/FrontEnd/styles/ytsearch.css?v1.3">
+<link rel="stylesheet" href="/WebApp/FrontEnd/styles/ytsearch.css?v1.3">
+<link rel="stylesheet" href="/WebApp/FrontEnd/styles/VideoEditor.css?v1.2">
+<style>
+    .hint-container { position: relative; display: inline-block; margin-left: 10px; }
+    .hint-trigger {
+        background: #ffcc00; color: #000; width: 30px; height: 30px; border-radius: 50%;
+        border: none; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+    .hint-popup {
+        visibility: hidden; width: 180px; background-color: #222; color: #fff; text-align: center;
+        border-radius: 6px; padding: 8px; position: absolute; z-index: 100; bottom: 125%; left: 50%;
+        margin-left: -90px; opacity: 0; transition: opacity 0.3s; border: 1px solid #ffcc00; font-size: 12px;
+    }
+    .hint-popup.show { visibility: visible; opacity: 1; }
+
+    .modal-overlay {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; z-index: 2000;
+        overflow-y: auto; padding: 20px 0;
+    }
+    .modal-content { width: 95%; max-width: 600px; position: relative; margin: auto; }
+    .close-modal { position: absolute; top: 10px; right: 20px; font-size: 35px; cursor: pointer; color: #fff; z-index: 2100; }
+    
+    .history-container { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; justify-content: center; }
+    .history-item { background: #333; color: #eee; padding: 5px 12px; border-radius: 15px; cursor: pointer; font-size: 12px; }
+
+    .progress-container { display: none; background: #222; height: 10px; border-radius: 5px; margin-top: 15px; overflow: hidden; }
+    .progress-bar { height: 100%; background: #ff0000; width: 0%; transition: 0.3s; }
+    
+    .video-meta { display: flex; justify-content: center; font-size: 13px; color: #888; margin-top: 10px; }
+</style>
 {% endblock %}
 
 {% block content %}
 <section class="vk-platform">
-    <!-- Анимированный заголовок -->
     <div class="platform-header">
-        <h1 class="platform-title slide-in-left">YT-shorts</h1>
-        <p class="platform-description slide-in-right">Поиск и анализ видео контента в YouTube</p>
+        <h1 class="platform-title">YouTube Shorts</h1>
     </div>
 
-    <!-- Поисковая панель -->
     <div class="search-wrapper">
-        <div class="search-container">
-            <input type="text"
-                   id="searchInput"
-                   class="search-input"
-                   placeholder="Введите хэштег..."
-                   autocomplete="off">
-            <button id="searchButton" class="search-button">
-                <span class="button-text">Найти видео</span>
-                <div class="button-loader"></div>
-            </button>
-        </div>
-    </div>
-
-    <!-- Результаты поиска -->
-    <div class="results-container" id="results"></div>
-
-    <!-- Оверлей загрузки -->
-    <div class="loading-overlay" id="loadingOverlay">
-        <div class="loading-content">
-            <div class="loader"></div>
-            <p class="loading-text">Сканируем YouTube...</p>
-        </div>
-    </div>
-
-    <!-- Шаблон ошибки -->
-    <template id="errorTemplate">
-        <div class="error-notification">
-            <div class="error-content">
-                <span class="error-message"></span>
-                <button class="retry-button">Попробовать снова</button>
+        <div class="search-container" style="display: flex; justify-content: center; align-items: center;">
+            <input type="text" id="searchInput" class="search-input" placeholder="Поиск по тегу...">
+            <button id="searchButton" class="search-button">Найти</button>
+            
+            <div class="hint-container">
+                <button class="hint-trigger" id="hintBtn">!</button>
+                <div class="hint-popup" id="hintPopup">Рекомендуем войти, чтобы сохранять историю!</div>
             </div>
         </div>
-    </template>
+        <div id="searchHistory" class="history-container"></div>
+    </div>
+
+    <div id="results" class="results-container"></div>
+
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loader"></div>
+    </div>
 </section>
-<script src="WebApp/FrontEnd/scr/YTapp.js?v1.28"></script>
+
+<div id="editorModal" class="modal-overlay">
+    <div class="modal-content">
+        <span class="close-modal">&times;</span>
+        <section class="editor-section">
+            <div class="intro-text">
+                <h1>Видео-редактор</h1>
+                <p>Настройте параметры редактирования для YouTube</p>
+            </div>
+            <form id="editorForm" class="editor-form">
+                <input type="hidden" id="videoUrl" name="videoUrl">
+
+                <div class="form-row">
+                    <label>Обрезка (секунды):</label>
+                    <input type="text" name="trim" placeholder="например: 10-60">
+                </div>
+
+                <div class="form-row">
+                    <label>Размер:</label>
+                    <input type="text" name="resize" placeholder="например: 1280x720">
+                </div>
+
+                <div class="form-row">
+                    <label>Скорость:</label>
+                    <input type="number" name="speed" step="0.1" placeholder="например: 1.5">
+                </div>
+
+                <div class="form-row">
+                    <label>Поворот (градусы):</label>
+                    <input type="number" name="rotate" step="1" placeholder="например: 90">
+                </div>
+
+                <div class="form-row">
+                    <label>Масштаб (%):</label>
+                    <input type="number" name="scale" step="1" placeholder="например: 150">
+                </div>
+
+                <div class="form-row">
+                    <label>Регулировка громкости (%):</label>
+                    <input type="number" name="volume" step="1" placeholder="например: 120">
+                </div>
+
+                <div class="form-row">
+                    <label>Фоновый звук:</label>
+                    <input type="file" name="bg_audio" accept="audio/*">
+                </div>
+
+                <div class="form-row">
+                    <label>Текст:</label>
+                    <input type="text" name="text" placeholder="например: Подпишись!">
+                </div>
+
+                <div class="form-row">
+                    <label>Изображение (логотип):</label>
+                    <input type="file" name="overlay" accept="image/*">
+                </div>
+
+                <div class="button-container">
+                    <button type="submit" id="submitBtn" class="edit-button">Редактировать</button>
+                </div>
+
+                <div class="attached-info" style="text-align:center; margin-top:10px; color:#aaa; font-size:12px;">
+                    <p>Видео: <span id="attachedVideoName" style="color:#ff0000; font-weight:bold;">---</span></p>
+                </div>
+
+                <div class="progress-container" id="progressContainer">
+                    <div class="progress-bar" id="progressBar"></div>
+                </div>
+                <p id="statusFeedback" style="text-align: center; color: #fff; margin-top: 10px; font-weight: bold;"></p>
+            </form>
+        </section>
+    </div>
+</div>
+
+<input type="hidden" id="isUserAuth" value="{{ 'true' if user else 'false' }}">
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/WebApp/FrontEnd/scr/YTapp.js?v3.0"></script>
 {% endblock %}

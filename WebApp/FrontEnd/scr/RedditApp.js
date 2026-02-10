@@ -1,150 +1,134 @@
+const platform = 'Reddit';
 const searchInput = document.getElementById('searchInput');
 const searchButton = document.getElementById('searchButton');
 const resultsContainer = document.getElementById('results');
 const loadingOverlay = document.getElementById('loadingOverlay');
+const historyContainer = document.getElementById('searchHistory');
+const modal = document.getElementById('editorModal');
+const closeModal = document.querySelector('.close-modal');
+const editorForm = document.getElementById('editorForm');
+const statusFeedback = document.getElementById('statusFeedback');
+const attachedVideoName = document.getElementById('attachedVideoName');
+const progressContainer = document.getElementById('progressContainer');
+const progressBar = document.getElementById('progressBar');
 
-const toggleLoading = (show) => {
-    loadingOverlay.style.display = show ? 'flex' : 'none';
-    searchInput.disabled = show;
-    searchButton.disabled = show;
+const hintBtn = document.getElementById('hintBtn');
+const hintPopup = document.getElementById('hintPopup');
+
+const showHint = () => {
+    hintPopup.classList.add('show');
+    setTimeout(() => { hintPopup.classList.remove('show'); }, 3000);
 };
 
-// Показывает уведомление об ошибке
-const showError = (message) => {
-    resultsContainer.innerHTML = `<div class="error-message">❌ ${message}</div>`;
-};
+if(hintBtn) {
+    hintBtn.onclick = showHint;
+    hintBtn.onmouseenter = showHint;
+}
 
-const createResultItem = (title, url, description) => {
-    if (!url || typeof url !== 'string') {
-        console.warn('Некорректный URL:', url);
-        return document.createElement('div'); // пустой элемент вместо ошибки
+const toggleLoading = (s) => { loadingOverlay.style.display = s ? 'flex' : 'none'; };
+
+const saveHistory = (q) => {
+    let h = JSON.parse(localStorage.getItem(`hist_${platform}`)) || [];
+    if (!h.includes(q)) { 
+        h.unshift(q); 
+        if (h.length > 8) h.pop(); 
+        localStorage.setItem(`hist_${platform}`, JSON.stringify(h)); 
     }
+    renderHistory();
+};
 
+const renderHistory = () => {
+    let h = JSON.parse(localStorage.getItem(`hist_${platform}`)) || [];
+    historyContainer.innerHTML = h.map(q => `<span class="history-item">${q}</span>`).join('');
+    document.querySelectorAll('.history-item').forEach(el => el.onclick = () => { 
+        searchInput.value = el.innerText; 
+        performSearch(el.innerText); 
+    });
+};
+
+closeModal.onclick = () => modal.style.display = 'none';
+window.onclick = (e) => { if (e.target == modal) modal.style.display = 'none'; };
+
+let progInt;
+const startProgress = () => {
+    progressContainer.style.display = 'block';
+    let w = 0; progressBar.style.width = '0%';
+    progInt = setInterval(() => {
+        if (w >= 90) clearInterval(progInt);
+        else { w += Math.random() * 4; progressBar.style.width = Math.min(w, 90) + '%'; }
+    }, 750);
+};
+
+const createResultItem = (title, url) => {
     const item = document.createElement('div');
     item.className = 'result-item';
-
     item.innerHTML = `
-    <div class="video-box">
-        <h3>
-            <span class="video-title" title="${title}">
-                ${title.slice(0, 25)}${title.length > 22 ? '...' : ''}
-            </span>
-        </h3>
-
-        <video width="100%" height="auto" controls preload="none" style="max-width: 560px; border-radius: 10px;">
+    <div class="video-box" style="border: 1px solid #343536; padding: 15px; border-radius: 10px; background: #1a1a1b; margin-bottom: 20px;">
+        <h3 style="color: #d7dadc; font-size: 14px; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${title}</h3>
+        <video width="100%" height="auto" controls style="border-radius: 5px; max-height: 300px; background: #000;">
             <source src="${url}" type="video/mp4">
-            Ваш браузер не поддерживает воспроизведение видео.
         </video>
-
-        <div class="button-group" style="margin-top: 10px;">
-            <button class="download-button" data-url="${url}">Скачать</button>
-            <button class="edit-button" data-url="${url}">Редактировать</button>
+        <div style="margin-top: 15px; display: flex; gap: 10px;">
+            <button class="dl-btn" style="flex: 1; padding: 10px; cursor: pointer; background: #343536; color: white; border: none; border-radius: 4px;">Скачать</button>
+            <button class="ed-btn" style="flex: 1; padding: 10px; background: #FF4500; color: white; border: none; border-radius: 4px; cursor: pointer;">Редактировать</button>
         </div>
-    </div>
-`;
-    item.addEventListener('click', (event) => {
-    const videoUrl = url; // Сохраняем URL
+    </div>`;
 
-    // Отправляем запрос на сервер при любом клике в контейнере
-    fetch(`/view?url=${encodeURIComponent(videoUrl)}`, {
-        method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-    })
-    .then(response => response.json())
-    .then(data => {
-        console.log('Ответ от сервера:', data);
-    })
-    .catch(error => {
-        console.error('Ошибка при отправке запроса:', error);
-    });
-});
+    item.querySelector('.ed-btn').onclick = () => {
+        document.getElementById('videoUrl').value = url;
+        attachedVideoName.innerText = title;
+        statusFeedback.innerText = "";
+        progressContainer.style.display = 'none';
+        modal.style.display = 'flex';
+    };
 
-
-
-    const editButton = item.querySelector('.edit-button');
-    editButton.addEventListener('click', () => {
-        console.log('Редактировать видео:', url);
-    });
+    item.querySelector('.dl-btn').onclick = () => {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'reddit_video.mp4';
+        a.target = '_blank';
+        a.click();
+    };
 
     return item;
 };
 
-document.addEventListener('click', function (event) {
-    if (event.target.classList.contains('download-button')) {
-        const url = event.target.getAttribute('data-url');
-
-        const a = document.createElement('a');
-        a.href = url;
-        a.setAttribute('download', '');
-        a.setAttribute('target', '_blank');
-
-        // Обход CORS и запрета Content-Disposition
-        fetch(url)
-            .then(res => res.blob())
-            .then(blob => {
-                const blobUrl = URL.createObjectURL(blob);
-                a.href = blobUrl;
-                a.download = 'video.mp4';
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(blobUrl);
-            })
-            .catch(err => {
-                alert("Не удалось скачать файл.");
-                console.error(err);
-            });
-    }
-});
-
-
-
-
-
-// Отправка запроса для получения списка видео
 const performSearch = async (query) => {
+    if (query.length < 2) return;
     toggleLoading(true);
     resultsContainer.innerHTML = '';
-
+    saveHistory(query);
     try {
-        const response = await fetch(`/search/Reddit?tag=${encodeURIComponent(query)}`);
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            showError(data.error || 'Произошла ошибка при выполнении запроса');
-            return;
-        }
-
-        if (!data.length) {
-            resultsContainer.innerHTML = `<div class="no-results">Ничего не найдено 😕</div>`;
-            return;
-        }
-
-        // Теперь data - это массив, и можно использовать .forEach для обработки
-        data.forEach(item => {
-  resultsContainer.appendChild(createResultItem(item.title, item.url));
-});
-
-
-
-    } catch (err) {
-        console.error(err);
-        showError('Сервер не отвечает или возникла непредвиденная ошибка');
-    } finally {
-        toggleLoading(false);
-    }
+        const r = await fetch(`/search/Reddit?tag=${encodeURIComponent(query)}`);
+        const data = await r.json();
+        if (data && data.length) data.forEach(item => resultsContainer.appendChild(createResultItem(item.title, item.url)));
+        else resultsContainer.innerHTML = '<p style="color:#d7dadc; text-align:center;">Ничего не найдено</p>';
+    } catch (e) { resultsContainer.innerHTML = '<p style="color:red; text-align:center;">Ошибка сервера</p>'; }
+    finally { toggleLoading(false); }
 };
 
+searchButton.onclick = () => performSearch(searchInput.value.trim());
+searchInput.onkeypress = (e) => { if (e.key === 'Enter') performSearch(searchInput.value.trim()); };
 
-// Слушатель кнопки
-searchButton.addEventListener('click', () => {
-    const query = searchInput.value.trim();
-    if (query.length > 2) {
-        performSearch(query);
-    } else {
-        showError('Введите хотя бы 3 символа для поиска');
-    }
-});
+editorForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true;
+    statusFeedback.innerText = "⏳ Обработка видео Reddit...";
+    startProgress();
+    try {
+        const r = await fetch('/process-video', { method: 'POST', body: new FormData(editorForm) });
+        if (r.ok) {
+            clearInterval(progInt); progressBar.style.width = '100%';
+            statusFeedback.innerText = "✅ Готово!";
+            const b = await r.blob();
+            const l = document.createElement('a');
+            l.href = window.URL.createObjectURL(b);
+            l.download = "reddit_result.mp4";
+            l.click();
+        } else statusFeedback.innerText = "❌ Ошибка";
+    } catch (err) { statusFeedback.innerText = "❌ Ошибка соединения"; }
+    finally { btn.disabled = false; }
+};
+
+renderHistory();
